@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EcoBalance — İklim Game Jam '26</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="smog-layer" id="smogLayer"></div>
+  <div class="alert-banner" id="alertBanner"></div>
+
+  <div class="container">
+    <div class="top-bar">
+      <h1>🌍 EcoBalance <span class="year-badge" id="yearBadge">2026</span> <span class="stage-badge" id="stageBadge">Aşama 1/4 · 5×5</span></h1>
+      <div class="controls">
+        <button class="icon-btn" id="pauseBtn" title="Duraklat (Space)" onclick="togglePause()">⏸️</button>
+        <button class="icon-btn" id="muteBtn" title="Sesi Aç/Kapat" onclick="toggleMute()">🔊</button>
+      </div>
+    </div>
+    <div class="subtitle" id="subtitle">Şehir talebini karşıla, CO₂ %100 olmadan 2029'a ulaş!</div>
+
+    <div class="hud">
+      <div class="stat">💰 Bütçe: <span id="money">95</span></div>
+      <div class="stat" id="energyStat">⚡ Enerji: <span id="energy">0.0</span> / <span id="demand">8</span></div>
+      <div class="stat">🌡️ CO₂: <div class="bar-wrap"><div class="bar" id="co2Bar" style="width:15%"></div></div> <span id="co2Text">15%</span></div>
+      <div class="stat">⏱️ Kalan: <span id="time">150</span>s · 🏆 <span id="score">0</span></div>
+      <div class="stat" id="storageStat" style="display:none">🔋 Depo: <span id="storage">0</span> / <span id="storageCap">0</span></div>
+      <div class="stat" id="eventStat">🎲 Sakin</div>
+    </div>
+
+    <div class="weather-row">
+      <div class="weather-box" id="weather">☀️ Güneşli (+%50)</div>
+      <div class="forecast-box" id="forecast">Sıradaki: 🌀 Rüzgarlı</div>
+    </div>
+
+    <div class="tools">
+      <button class="tool active" id="btn-solar" data-cost="30" data-tool="solar" onclick="selectTool('solar', 30, this)"><span class="key-hint">[1]</span>☀️ Güneş (30)</button>
+      <button class="tool" id="btn-wind" data-cost="40" data-tool="wind" onclick="selectTool('wind', 40, this)"><span class="key-hint">[2]</span>🌀 Rüzgar (40)</button>
+      <button class="tool" id="btn-hydro" data-cost="55" data-tool="hydro" onclick="selectTool('hydro', 55, this)"><span class="key-hint">[3]</span>💧 Baraj (55)</button>
+      <button class="tool" id="btn-battery" data-cost="45" data-tool="battery" onclick="selectTool('battery', 45, this)"><span class="key-hint">[4]</span>🔋 Batarya (45)</button>
+      <button class="tool" id="btn-nuclear" data-cost="120" data-tool="nuclear" onclick="selectTool('nuclear', 120, this)"><span class="key-hint">[5]</span>☢️ Nükleer (120)</button>
+      <button class="tool" id="btn-tree" data-cost="20" data-tool="tree" onclick="selectTool('tree', 20, this)"><span class="key-hint">[6]</span>🌳 Orman (20)</button>
+      <button class="tool" id="btn-coal" data-cost="25" data-tool="coal" onclick="selectTool('coal', 25, this)"><span class="key-hint">[7]</span>🏭 Kömür (25)</button>
+      <button class="tool" id="btn-clear" data-cost="0" data-tool="clear" onclick="selectTool('clear', 0, this)"><span class="key-hint">[8]</span>🗑️ Kaldır (0)</button>
+    </div>
+
+    <div class="tool-desc" id="toolDesc">☀️ Güneş: +2.6 enerji. Tekrar tıkla: ⭐Lv2 (+75%). Yan yana +%20 bonus.</div>
+
+    <div class="grid" id="grid"></div>
+    <div class="hint" id="hint">⚠️ <b>5×5 Ağ:</b> Aynı yapıya tekrar tıkla → ⭐ Lv2. Kömür kaldırılınca 15 sn zehirlenir!</div>
+  </div>
+
+  <div class="overlay show" id="startOverlay">
+    <div class="modal">
+      <h2>🌍 EcoBalance (2026–2041)</h2>
+      <p>4 aşamalı macera: şehrin her aşamada büyüyor, talep ve zorluk artıyor!</p>
+      <div class="rules">
+        <div>🏙️ <b>1. Aşama:</b> 5×5 · 2026→2029 · sadece ☀️ Güneş, 🌀 Rüzgar, 🌳 Orman, 🏭 Kömür ve 🗑️ Kaldır</div>
+        <div>🚀 <b>2. Aşama:</b> 6×6 · 2030→2033 · tüm yapılar açılır, zorluk artar</div>
+        <div>🔥 <b>3. Aşama:</b> 7×7 · 2034→2037 · daha çok olay ve fırtına</div>
+        <div>💀 <b>4. Aşama:</b> 8×8 · 2038→2041 · en zor aşama!</div>
+        <div>🧠 <b>Taktik:</b> Hava tahminine bak! Güneş/rüzgar havaya göre çöker, ağır tesisler (🌳 💧 ☢️) önceden kurulmalı, olaylar 5 sn önceden duyurulur.</div>
+        <div>⚡ <b>Talep</b> sürekli artar. Blackout limiti dolarsa yenilgi!</div>
+        <div>⭐ <b>Yükselt:</b> Aynı yapıya tekrar tıkla → Lv2 (+%75).</div>
+        <div>☠️ <b>Kömür:</b> Kaldırınca toprak 15 sn zehirlenir; doğrudan üstüne kurulamaz.</div>
+        <div>🎁 Aşama geçince şehrin korunur ve ödül kazanırsın.</div>
+      </div>
+      <p id="highScoreStart" style="font-size:0.82rem; font-weight:700; color:#059669; margin-bottom:10px;"></p>
+      <button class="btn-primary" onclick="startGame()">Oyuna Başla</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="decisionOverlay">
+    <div class="modal">
+      <h2 id="decTitle">📅 Yıl Kararı</h2>
+      <p id="decDesc"></p>
+      <div id="decChoices"></div>
+    </div>
+  </div>
+
+  <div class="overlay" id="stageOverlay">
+    <div class="modal">
+      <h2 id="stageTitle">🎉 Aşama Tamamlandı!</h2>
+      <p id="stageDesc"></p>
+      <div class="stage-reward" id="stageReward"></div>
+      <div class="stage-list" id="stageList"></div>
+      <button class="btn-primary" id="stageBtn" onclick="beginNextStage()">Sonraki Aşamaya Geç 🚀</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="endOverlay">
+    <div class="modal">
+      <h2 id="endTitle">Oyun Bitti</h2>
+      <p id="endRank" style="font-weight:800; color:#059669; font-size:1.05rem;"></p>
+      <p id="endMsg"></p>
+      <div class="fact-box" id="endFact"></div>
+      <button class="btn-primary" onclick="location.reload()">Tekrar Oyna</button>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
