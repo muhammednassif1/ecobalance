@@ -26,7 +26,7 @@ body.polluted { background: linear-gradient(180deg, #64748b 0%, #fca5a5 70%, #94
 .alert-banner.show { display: block; animation: pulse 1s infinite; }
 .alert-banner.stage { background: #1d4ed8; }
 
-.container { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 540px; }
+.container { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 580px; }
 
 .top-bar { display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 8px; }
 h1 { font-size: 1.3rem; color: #065f46; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -115,16 +115,20 @@ button.tool:disabled { opacity: 0.45; cursor: not-allowed; background: #e2e8f0; 
 }
 
 .grid {
-  display: grid; grid-template-columns: repeat(5, 1fr);
-  width: min(94vw, 430px); gap: 5px;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  width: min(95vw, 540px);
+  min-width: min(95vw, 260px);
+  gap: 5px;
   background: rgba(255,255,255,0.68); padding: 8px; border-radius: 15px;
   box-shadow: 0 10px 24px rgba(0,0,0,0.12);
+  transition: width 0.25s ease;
 }
 .cell {
   position: relative; aspect-ratio: 1;
   background: #dcfce7; border: 2px solid #86efac; border-radius: 10px;
   display: flex; align-items: center; justify-content: center;
-  font-size: clamp(1.1rem, 4.8vw, 1.65rem); cursor: pointer; user-select: none; transition: 0.15s;
+  font-size: clamp(1rem, 4.4vw, 1.65rem); cursor: pointer; user-select: none; transition: 0.15s;
 }
 .cell:hover { background: #bbf7d0; transform: scale(1.03); }
 .cell.coal { background: #cbd5e1; border-color: #475569; }
@@ -164,10 +168,11 @@ body.windy .cell.wind .icon { animation-duration: 1.1s; }
 }
 .cell.synergy::after { content: '✨'; position: absolute; top: 2px; right: 3px; font-size: 0.65rem; }
 .cell.weak::after { content: '⚠️'; position: absolute; top: 2px; right: 3px; font-size: 0.65rem; }
-.cell.new-area { animation: popIn 0.6s ease; border-color: #1d4ed8; }
+.cell.new-area { background: #eff6ff; animation: popIn 0.6s ease; border-color: #1d4ed8; }
 
-body.shake { animation: screenShake 0.45s ease-in-out; }
+body.shake { animation: none; }
 body.blackout { animation: blackoutPulse 1.2s ease-in-out infinite; }
+body.shake .container { animation: screenShake 0.45s ease-in-out; }
 
 .floater {
   position: absolute; top: 4px; left: 50%; transform: translateX(-50%);
@@ -220,3 +225,28 @@ button.tool.new-tool { border-color: #1d4ed8; animation: popIn 0.6s ease; }
 
 /* ===== Taktik: ısınma/büyüme etiketi ===== */
 .cell .warm-tag { position: absolute; bottom: 2px; left: 3px; font-size: 0.62rem; font-weight: 800; background: rgba(255,255,255,0.85); color: #1e293b; padding: 0 3px; border-radius: 4px; }
+
+.intro-icon { font-size: 2.6rem; margin-bottom: 4px; }
+.intro-text { text-align: left; font-size: 0.88rem; color: #334155; line-height: 1.55; }
+.intro-text p { margin: 0 0 9px; color: inherit; }
+.intro-dots { display: flex; justify-content: center; gap: 6px; margin-bottom: 8px; }
+.intro-dots span { width: 8px; height: 8px; border-radius: 50%; background: #cbd5e1; }
+.intro-dots span.on { background: #059669; }
+.intro-nav { display: flex; gap: 8px; margin-top: 6px; }
+.intro-nav .btn-primary { flex: 1; }
+.btn-secondary {
+  padding: 10px 14px; background: #f1f5f9; border: 2px solid #cbd5e1;
+  border-radius: 10px; font-weight: 700; cursor: pointer;
+}
+.skip-link {
+  margin-top: 10px; background: none; border: none; color: #64748b;
+  font-size: 0.78rem; cursor: pointer; text-decoration: underline;
+}
+
+/* Dokunmatik: çift dokunuşta yakınlaşma olmasın */
+.cell, button { touch-action: manipulation; }
+
+/* Kısa ekranlarda ikincil metinleri gizle */
+@media (max-height: 720px) {
+  .subtitle, .hint { display: none; }
+}

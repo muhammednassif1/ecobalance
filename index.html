@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>EcoBalance — İklim Game Jam '26</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
   <div class="smog-layer" id="smogLayer"></div>
@@ -14,6 +14,7 @@
     <div class="top-bar">
       <h1>🌍 EcoBalance <span class="year-badge" id="yearBadge">2026</span> <span class="stage-badge" id="stageBadge">Aşama 1/4 · 5×5</span></h1>
       <div class="controls">
+        <button class="icon-btn" id="helpBtn" title="Nasıl oynanır?" onclick="openHelp()">❓</button>
         <button class="icon-btn" id="pauseBtn" title="Duraklat (Space)" onclick="togglePause()">⏸️</button>
         <button class="icon-btn" id="muteBtn" title="Sesi Aç/Kapat" onclick="toggleMute()">🔊</button>
       </div>
@@ -21,16 +22,16 @@
     <div class="subtitle" id="subtitle">Şehir talebini karşıla, CO₂ %100 olmadan 2029'a ulaş!</div>
 
     <div class="hud">
-      <div class="stat">💰 Bütçe: <span id="money">95</span></div>
-      <div class="stat" id="energyStat">⚡ Enerji: <span id="energy">0.0</span> / <span id="demand">8</span></div>
+      <div class="stat">💰 Bütçe: <span id="money">80</span></div>
+      <div class="stat" id="energyStat">⚡ Enerji: <span id="energy">0.0</span> / <span id="demand">10</span></div>
       <div class="stat">🌡️ CO₂: <div class="bar-wrap"><div class="bar" id="co2Bar" style="width:15%"></div></div> <span id="co2Text">15%</span></div>
-      <div class="stat">⏱️ Kalan: <span id="time">150</span>s · 🏆 <span id="score">0</span></div>
+      <div class="stat">⏱️ Kalan: <span id="time">100</span>s · 🏆 <span id="score">0</span></div>
       <div class="stat" id="storageStat" style="display:none">🔋 Depo: <span id="storage">0</span> / <span id="storageCap">0</span></div>
       <div class="stat" id="eventStat">🎲 Sakin</div>
     </div>
 
     <div class="weather-row">
-      <div class="weather-box" id="weather">☀️ Güneşli (+%50)</div>
+      <div class="weather-box" id="weather">☀️ Güneşli</div>
       <div class="forecast-box" id="forecast">Sıradaki: 🌀 Rüzgarlı</div>
     </div>
 
@@ -45,29 +46,23 @@
       <button class="tool" id="btn-clear" data-cost="0" data-tool="clear" onclick="selectTool('clear', 0, this)"><span class="key-hint">[8]</span>🗑️ Kaldır (0)</button>
     </div>
 
-    <div class="tool-desc" id="toolDesc">☀️ Güneş: +2.6 enerji. Tekrar tıkla: ⭐Lv2 (+75%). Yan yana +%20 bonus.</div>
+    <div class="tool-desc" id="toolDesc">☀️ Güneş: temiz enerji.</div>
 
     <div class="grid" id="grid"></div>
-    <div class="hint" id="hint">⚠️ <b>5×5 Ağ:</b> Aynı yapıya tekrar tıkla → ⭐ Lv2. Kömür kaldırılınca 15 sn zehirlenir!</div>
+    <div class="hint" id="hint">⚠️ <b>5×5 Ağ:</b> Aynı yapıya tekrar tıkla → ⭐ Lv2. Kömür kaldırılınca bir süre zehirlenir!</div>
   </div>
 
+  <!-- Tanıtım / yardım ekranı -->
   <div class="overlay show" id="startOverlay">
     <div class="modal">
-      <h2>🌍 EcoBalance (2026–2041)</h2>
-      <p>4 aşamalı macera: şehrin her aşamada büyüyor, talep ve zorluk artıyor!</p>
-      <div class="rules">
-        <div>🏙️ <b>1. Aşama:</b> 5×5 · 2026→2029 · sadece ☀️ Güneş, 🌀 Rüzgar, 🌳 Orman, 🏭 Kömür ve 🗑️ Kaldır</div>
-        <div>🚀 <b>2. Aşama:</b> 6×6 · 2030→2033 · tüm yapılar açılır, zorluk artar</div>
-        <div>🔥 <b>3. Aşama:</b> 7×7 · 2034→2037 · daha çok olay ve fırtına</div>
-        <div>💀 <b>4. Aşama:</b> 8×8 · 2038→2041 · en zor aşama!</div>
-        <div>🧠 <b>Taktik:</b> Hava tahminine bak! Güneş/rüzgar havaya göre çöker, ağır tesisler (🌳 💧 ☢️) önceden kurulmalı, olaylar 5 sn önceden duyurulur.</div>
-        <div>⚡ <b>Talep</b> sürekli artar. Blackout limiti dolarsa yenilgi!</div>
-        <div>⭐ <b>Yükselt:</b> Aynı yapıya tekrar tıkla → Lv2 (+%75).</div>
-        <div>☠️ <b>Kömür:</b> Kaldırınca toprak 15 sn zehirlenir; doğrudan üstüne kurulamaz.</div>
-        <div>🎁 Aşama geçince şehrin korunur ve ödül kazanırsın.</div>
+      <div class="intro-dots" id="introDots"></div>
+      <div id="introPage"></div>
+      <p id="highScoreStart" style="font-size:0.82rem; font-weight:700; color:#059669; margin:8px 0;"></p>
+      <div class="intro-nav">
+        <button class="btn-secondary" id="introPrev" onclick="introMove(-1)">◀ Geri</button>
+        <button class="btn-primary" id="introNext" onclick="introMove(1)">İleri ▶</button>
       </div>
-      <p id="highScoreStart" style="font-size:0.82rem; font-weight:700; color:#059669; margin-bottom:10px;"></p>
-      <button class="btn-primary" onclick="startGame()">Oyuna Başla</button>
+      <button class="skip-link" onclick="startGame()">Geç ve oyna ▶▶</button>
     </div>
   </div>
 
@@ -99,6 +94,6 @@
     </div>
   </div>
 
-  <script src="game.js"></script>
+  <script src="game.js?v=6"></script>
 </body>
 </html>

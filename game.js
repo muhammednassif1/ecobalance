@@ -7,7 +7,6 @@ const toolNames = {
   nuclear: '☢️ Nükleer', tree: '🌳 Orman', coal: '🏭 Kömür', clear: '🗑️ Kaldır'
 };
 
-// demands: aşama içinde her yıl artışındaki talep (3 değer) | decisions: ilk 2 yıl için karar indeksleri
 function buildTimeline(duration, startYear, demands, decisionIdxs) {
   return demands.map((d, k) => ({
     at: duration - Math.round(duration * (k + 1) / 4),
@@ -70,18 +69,17 @@ let cells = Array(size).fill(null);
 let levels = Array(size).fill(1);
 let toxicTimers = Array(size).fill(0);
 let brokenTimers = Array(size).fill(0);
-let warmTimers = Array(size).fill(0); // kurulum/ısınma/büyüme süresi
+let warmTimers = Array(size).fill(0);
 let cellEls = [];
 
-// Taktik: ağır tesisler hemen çalışmaz, önceden kurmak gerekir
 const WARM = { hydro: 6, nuclear: 12, tree: 15 };
-let storage = 0;       // batarya deposu
-let pendingEvent = null; // 5 sn önceden duyurulan olay
+let storage = 0;
+let pendingEvent = null;
 const eventLabels = { broken: '🔧 Arıza', demand: '🥵 Klima Yükü', dust: '🏜️ Toz Fırtınası' };
 
 let selectedTool = 'solar';
 let selectedCost = 30;
-let money = 95;
+let money = 80;
 let co2 = 15;
 let score = 0;
 let demand = stage.startDemand;
@@ -94,7 +92,7 @@ let timeLeft = stage.duration;
 let currentYear = stage.startYear;
 let gameStarted = false;
 let paused = false;
-let decisionOpen = false; // karar/aşama ekranı açıkken oyun donar
+let decisionOpen = false;
 let muted = false;
 let gameOver = false;
 let cleanBonus = 0;
@@ -104,7 +102,6 @@ let smogAlertShown = false;
 let builtCoal = 0, builtTree = 0, builtClean = 0;
 let alertTimer = null;
 
-// Her aşamanın ilk 15 sn'sinde Blackout sayılmaz
 function graceOver() {
   return stage.duration - timeLeft > 15;
 }
@@ -119,14 +116,14 @@ if (bestScore > 0) {
 }
 
 const toolDescriptions = {
-  solar: '☀️ Güneş +2.6: yan yana kümelenince her komşu +%12. Güneşliyi bekle; bulutlu/fırtınada çöker. ⭐Lv2 +75%.',
-  wind: '🌀 Rüzgar +3.2: rüzgarlıda çok güçlü, fırtınada DURUR. Yan yana dizme: her komşu -%15 (aralıklı kur!).',
-  hydro: '💧 Baraj +5.8: 6 sn kurulum. Fırtınada +%35, sıcak dalgasında -%20. Yanındaki nükleeri ve ormanı soğutur.',
-  battery: '🔋 Batarya: fazla enerjiyi DEPOLAR (30), açıkta kalınca verir. Olaydan önce doldur! Komşulara +%20.',
-  nuclear: '☢️ Nükleer +14.5: 12 sn ısınma! Sıcak dalgasında -%30 (yanında baraj yoksa). Gider 0.8/s, sızıntı riski.',
-  tree: '🌳 Orman -1.8 CO₂: 15 sn büyür (önceden dik!). Sıcak dalgasında yarı etki (yanında baraj yoksa).',
-  coal: '🏭 Kömür +6.2: ANINDA enerji, acil durum aracı. CO₂ %40 üstünde vergi 0.5/s. Kaldırınca 15 sn zehir.',
-  clear: '🗑️ Kaldır: Yapıyı ücretsiz temizler (Kömür alanı 15 sn kilitlenir).'
+  solar: '☀️ Güneş: temiz enerji. Güneşte çok, bulutta az üretir. Yan yana kurulunca birbirini güçlendirir.',
+  wind: '🌀 Rüzgar: temiz enerji. Rüzgarlı havada çok üretir, fırtınada durur. Aralıklı kur.',
+  hydro: '💧 Baraj: istikrarlı temiz enerji. Kurulumu biraz sürer; yanındaki ağaç ve nükleeri serin tutar.',
+  battery: '🔋 Batarya: fazla enerjiyi saklar, açıkta kalınca verir. Olaylardan önce dolsun.',
+  nuclear: '☢️ Nükleer: çok güçlü, karbonsuz enerji. Isınması uzun sürer, dikkat ister.',
+  tree: '🌳 Orman: havadaki CO₂\'yi emer ve doğayı korur. Büyümesi zaman alır, erken dik!',
+  coal: '🏭 Kömür: anında enerji ama havayı ve toprağı kirletir. Sadece acil durumda.',
+  clear: '🗑️ Kaldır: yapıyı temizler (kömür alanı bir süre zehirli kalır).'
 };
 document.getElementById('toolDesc').textContent = toolDescriptions.solar;
 
@@ -148,98 +145,59 @@ function playTone(freq, duration = 0.08, type = 'sine') {
 }
 
 const weathers = [
-  { name: '☀️ Güneşli (Güneş +%70)', short: '☀️ Güneşli', solarMult: 1.7, windMult: 0.8, hydroMult: 1.0, nuclearMult: 1.0, treeMult: 1.0, co2Add: 0.2, crisis: false },
-  { name: '🌀 Rüzgarlı (Rüzgar +%80)', short: '🌀 Rüzgarlı', solarMult: 0.8, windMult: 1.8, hydroMult: 1.0, nuclearMult: 1.0, treeMult: 1.0, co2Add: 0.2, crisis: false },
-  { name: '☁️ Bulutlu (Güneş -%55)', short: '☁️ Bulutlu', solarMult: 0.45, windMult: 1.0, hydroMult: 1.0, nuclearMult: 1.0, treeMult: 1.0, co2Add: 0.3, crisis: false },
-  { name: '⛈️ Fırtına (Rüzgar durur, Baraj +%35)', short: '⛈️ Fırtına', solarMult: 0.4, windMult: 0.2, hydroMult: 1.35, nuclearMult: 1.0, treeMult: 1.0, co2Add: 0.2, crisis: false },
-  { name: '🔥 Sıcak Dalgası! (CO₂++, Nükleer/Orman zayıf)', short: '🔥 Sıcak Dalgası', solarMult: 1.2, windMult: 0.6, hydroMult: 0.8, nuclearMult: 0.7, treeMult: 0.5, co2Add: 2.3, crisis: true }
+  { name: '☀️ Güneşli: güneş güçlü', short: '☀️ Güneşli', solarMult: 1.7, windMult: 0.8, hydroMult: 1.0, nuclearMult: 1.0, treeMult: 1.0, co2Add: 0.2, crisis: false },
+  { name: '🌀 Rüzgarlı: rüzgar güçlü', short: '🌀 Rüzgarlı', solarMult: 0.8, windMult: 1.8, hydroMult: 1.0, nuclearMult: 1.0, treeMult: 1.0, co2Add: 0.2, crisis: false },
+  { name: '☁️ Bulutlu: güneş zayıf', short: '☁️ Bulutlu', solarMult: 0.45, windMult: 1.0, hydroMult: 1.0, nuclearMult: 1.0, treeMult: 1.0, co2Add: 0.3, crisis: false },
+  { name: '⛈️ Fırtına: rüzgar durur', short: '⛈️ Fırtına', solarMult: 0.4, windMult: 0.2, hydroMult: 1.35, nuclearMult: 1.0, treeMult: 1.0, co2Add: 0.2, crisis: false },
+  { name: '🔥 Sıcak dalgası: CO₂ artar', short: '🔥 Sıcak Dalgası', solarMult: 1.2, windMult: 0.6, hydroMult: 0.8, nuclearMult: 0.7, treeMult: 0.5, co2Add: 2.3, crisis: true }
 ];
 let currentWeather = weathers[0];
 let nextWeather = weathers[1];
 
-// Başlıkta yıl otomatik eklenir; açıklamada talep otomatik yazılır
 const decisions = [
-  {
-    title: '📜 İklim Yasası',
-    desc: 'Şehir büyüyor!',
-    choices: [
-      { text: '🌳 Yeşil Şehir Teşviki (Bütçe +60, CO₂ -6%)', run: () => { money += 60; co2 = Math.max(0, co2 - 6); } },
-      { text: '🏭 Sanayi Genişlemesi (Bütçe +120, CO₂ +8%)', run: () => { money += 120; co2 = Math.min(99, co2 + 8); } }
-    ]
-  },
-  {
-    title: '🔋 Teknoloji Yatırımı',
-    desc: 'Stratejini seç.',
-    choices: [
-      { text: '⚡ Temiz Şebeke (Güneş/Rüzgar/Baraj +%25)', run: () => { cleanBonus += 0.25; } },
-      { text: '💰 Uluslararası Hibe (Bütçe +100, CO₂ -6%)', run: () => { money += 100; co2 = Math.max(0, co2 - 6); } }
-    ]
-  },
-  {
-    title: '🏗️ Enerji Dönüşümü',
-    desc: 'Büyük ağ, büyük sorumluluk.',
-    choices: [
-      { text: '🌲 Dev Ağaçlandırma (CO₂ -14%, Bütçe +40)', run: () => { co2 = Math.max(0, co2 - 14); money += 40; } },
-      { text: '💶 Acil Kriz Fonu (Bütçe +140, CO₂ -4%)', run: () => { money += 140; co2 = Math.max(0, co2 - 4); } }
-    ]
-  },
-  {
-    title: '⚡ Şebeke Sınavı',
-    desc: 'Aşamanın son virajı başlıyor!',
-    choices: [
-      { text: '🔋 Akıllı Depolama (Temiz enerji +%20, Bütçe +50)', run: () => { cleanBonus += 0.20; money += 50; } },
-      { text: '🌪️ Fırtına Kalkanı (CO₂ -12%, Bütçe +70)', run: () => { co2 = Math.max(0, co2 - 12); money += 70; } }
-    ]
-  },
-  {
-    title: '🌍 Küresel Zirve',
-    desc: 'Dünya seni izliyor. Kararın ne?',
-    choices: [
-      { text: '🌿 Karbon Sıfırlama (CO₂ -18%)', run: () => { co2 = Math.max(0, co2 - 18); } },
-      { text: '🏦 Kurtarma Paketi (Bütçe +160, CO₂ -7%)', run: () => { money += 160; co2 = Math.max(0, co2 - 7); } }
-    ]
-  },
-  {
-    title: '🤝 Yeşil Mutabakat',
-    desc: 'Şebeke dev boyutlara ulaştı.',
-    choices: [
-      { text: '☀️ Temiz Enerji Paketi (Temiz enerji +%15, Bütçe +60)', run: () => { cleanBonus += 0.15; money += 60; } },
-      { text: '🌱 Karbon Vergisi Geliri (CO₂ -10%, Bütçe +90)', run: () => { co2 = Math.max(0, co2 - 10); money += 90; } }
-    ]
-  },
-  {
-    title: '🏙️ Mega Şebeke Yatırımı',
-    desc: 'Son aşamaya hoş geldin!',
-    choices: [
-      { text: '💰 Sanayi Atağı (Bütçe +150, CO₂ +10%)', run: () => { money += 150; co2 = Math.min(99, co2 + 10); } },
-      { text: '🛡️ Güvenli Yol (Bütçe +70, CO₂ -10%)', run: () => { money += 70; co2 = Math.max(0, co2 - 10); } }
-    ]
-  },
-  {
-    title: '🚨 Son Sınav',
-    desc: 'Hedefe çok az kaldı. Son hamle!',
-    choices: [
-      { text: '🌍 Küresel Temizlik (CO₂ -20%)', run: () => { co2 = Math.max(0, co2 - 20); } },
-      { text: '⚡ Süper Şebeke (Temiz enerji +%30, Bütçe +100)', run: () => { cleanBonus += 0.30; money += 100; } }
-    ]
-  }
+  { title: '📜 İklim Yasası', desc: 'Şehir büyüyor!', choices: [
+    { text: '🌳 Yeşil Şehir Teşviki (Bütçe +60, CO₂ -6%)', run: () => { money += 60; co2 = Math.max(0, co2 - 6); } },
+    { text: '🏭 Sanayi Genişlemesi (Bütçe +120, CO₂ +8%)', run: () => { money += 120; co2 = Math.min(99, co2 + 8); } }
+  ]},
+  { title: '🔋 Teknoloji Yatırımı', desc: 'Stratejini seç.', choices: [
+    { text: '⚡ Temiz Şebeke (Güneş/Rüzgar/Baraj +%25)', run: () => { cleanBonus += 0.25; } },
+    { text: '💰 Uluslararası Hibe (Bütçe +100, CO₂ -6%)', run: () => { money += 100; co2 = Math.max(0, co2 - 6); } }
+  ]},
+  { title: '🏗️ Enerji Dönüşümü', desc: 'Büyük ağ, büyük sorumluluk.', choices: [
+    { text: '🌲 Dev Ağaçlandırma (CO₂ -14%, Bütçe +40)', run: () => { co2 = Math.max(0, co2 - 14); money += 40; } },
+    { text: '💶 Acil Kriz Fonu (Bütçe +140, CO₂ -4%)', run: () => { money += 140; co2 = Math.max(0, co2 - 4); } }
+  ]},
+  { title: '⚡ Şebeke Sınavı', desc: 'Aşamanın son virajı başlıyor!', choices: [
+    { text: '🔋 Akıllı Depolama (Temiz enerji +%20, Bütçe +50)', run: () => { cleanBonus += 0.20; money += 50; } },
+    { text: '🌪️ Fırtına Kalkanı (CO₂ -12%, Bütçe +70)', run: () => { co2 = Math.max(0, co2 - 12); money += 70; } }
+  ]},
+  { title: '🌍 Küresel Zirve', desc: 'Dünya seni izliyor. Kararın ne?', choices: [
+    { text: '🌿 Karbon Sıfırlama (CO₂ -18%)', run: () => { co2 = Math.max(0, co2 - 18); } },
+    { text: '🏦 Kurtarma Paketi (Bütçe +160, CO₂ -7%)', run: () => { money += 160; co2 = Math.max(0, co2 - 7); } }
+  ]},
+  { title: '🤝 Yeşil Mutabakat', desc: 'Şebeke dev boyutlara ulaştı.', choices: [
+    { text: '☀️ Temiz Enerji Paketi (Temiz enerji +%15, Bütçe +60)', run: () => { cleanBonus += 0.15; money += 60; } },
+    { text: '🌱 Karbon Vergisi Geliri (CO₂ -10%, Bütçe +90)', run: () => { co2 = Math.max(0, co2 - 10); money += 90; } }
+  ]},
+  { title: '🏙️ Mega Şebeke Yatırımı', desc: 'Son aşamaya hoş geldin!', choices: [
+    { text: '💰 Sanayi Atağı (Bütçe +150, CO₂ +10%)', run: () => { money += 150; co2 = Math.min(99, co2 + 10); } },
+    { text: '🛡️ Güvenli Yol (Bütçe +70, CO₂ -10%)', run: () => { money += 70; co2 = Math.max(0, co2 - 10); } }
+  ]},
+  { title: '🚨 Son Sınav', desc: 'Hedefe çok az kaldı. Son hamle!', choices: [
+    { text: '🌍 Küresel Temizlik (CO₂ -20%)', run: () => { co2 = Math.max(0, co2 - 20); } },
+    { text: '⚡ Süper Şebeke (Temiz enerji +%30, Bütçe +100)', run: () => { cleanBonus += 0.30; money += 100; } }
+  ]}
 ];
 
-const icons = {
-  solar: '☀️',
-  wind: '🌀',
-  hydro: '💧',
-  battery: '🔋',
-  nuclear: '☢️',
-  tree: '🌳',
-  coal: '🏭'
-};
+const icons = { solar: '☀️', wind: '🌀', hydro: '💧', battery: '🔋', nuclear: '☢️', tree: '🌳', coal: '🏭' };
 const gridEl = document.getElementById('grid');
 
 function buildGrid() {
   gridEl.innerHTML = '';
   cellEls = [];
   gridEl.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+  const maxGridPx = cols <= 5 ? 420 : cols === 6 ? 460 : cols === 7 ? 500 : 540;
+  gridEl.style.width = `min(95vw, ${maxGridPx}px)`;
   for (let i = 0; i < size; i++) {
     const div = document.createElement('div');
     div.className = 'cell';
@@ -250,7 +208,6 @@ function buildGrid() {
 }
 buildGrid();
 
-// Kilitli yapıları gizle
 function applyToolLock(highlightNew = false, prevTools = []) {
   document.querySelectorAll('button.tool').forEach(btn => {
     const t = btn.dataset.tool;
@@ -263,17 +220,19 @@ function applyToolLock(highlightNew = false, prevTools = []) {
 applyToolLock();
 
 function updateStageUI() {
-  document.getElementById('stageBadge').textContent =
-    `Aşama ${stageIndex + 1}/${stages.length} · ${cols}×${cols}`;
-  document.getElementById('subtitle').textContent =
-    `Şehir talebini karşıla, CO₂ %100 olmadan ${stage.endYear}'a ulaş!`;
-  document.getElementById('hint').innerHTML =
-    `⚠️ <b>${cols}×${cols} Ağ:</b> Aynı yapıya tekrar tıkla → ⭐ Lv2. Kömür kaldırılınca 15 sn zehirlenir!`;
+  document.getElementById('stageBadge').textContent = `Aşama ${stageIndex + 1}/${stages.length} · ${cols}×${cols}`;
+  document.getElementById('subtitle').textContent = `Şehir talebini karşıla, CO₂ %100 olmadan ${stage.endYear}'a ulaş!`;
+  document.getElementById('hint').innerHTML = `⚠️ <b>${cols}×${cols} Ağ:</b> Aynı yapıya tekrar tıkla → ⭐ Lv2. Kömür kaldırılınca 15 sn zehirlenir!`;
 }
 
 function startGame() {
   if (audioCtx.state === 'suspended') audioCtx.resume();
   document.getElementById('startOverlay').classList.remove('show');
+  if (gameStarted) {
+    paused = false;
+    document.getElementById('pauseBtn').textContent = '⏸️';
+    return;
+  }
   gameStarted = true;
   playTone(523, 0.15, 'triangle');
   updateStageUI();
@@ -306,12 +265,13 @@ function selectTool(tool, cost, btn) {
 }
 
 document.addEventListener('keydown', (e) => {
+  if (document.getElementById('startOverlay').classList.contains('show')) {
+    e.stopPropagation();
+    return;
+  }
   if (!gameStarted || gameOver) return;
   if (e.code === 'Space') { e.preventDefault(); togglePause(); return; }
-  const map = {
-    '1': 'solar', '2': 'wind', '3': 'hydro', '4': 'battery',
-    '5': 'nuclear', '6': 'tree', '7': 'coal', '8': 'clear'
-  };
+  const map = { '1': 'solar', '2': 'wind', '3': 'hydro', '4': 'battery', '5': 'nuclear', '6': 'tree', '7': 'coal', '8': 'clear' };
   const tool = map[e.key];
   if (tool && stage.tools.includes(tool)) {
     const btn = document.getElementById(`btn-${tool}`);
@@ -480,9 +440,7 @@ function place(i, el) {
 
 function calcStats() {
   let energyRate = 0;
-  let co2Delta = stage.co2Base
-    + stage.co2Growth * (currentYear - stage.startYear)
-    + currentWeather.co2Add * stage.weatherCo2Mult;
+  let co2Delta = stage.co2Base + stage.co2Growth * (currentYear - stage.startYear) + currentWeather.co2Add * stage.weatherCo2Mult;
   const smogPenalty = co2 >= 70 ? 0.78 : 1.0;
   const dustPenalty = dustTimer > 0 ? 0.7 : 1.0;
   let batteryCount = 0, storageCap = 0, coalCount = 0, nuclearCount = 0;
@@ -498,50 +456,32 @@ function calcStats() {
     const batMult = hasBattery ? 1.2 : 1.0;
     const coolWater = n.includes('hydro');
 
-    if (c === 'battery') {
-      batteryCount++;
-      storageCap += 30 * mult;
-      co2Delta -= 0.25 * mult;
-    }
+    if (c === 'battery') { batteryCount++; storageCap += 30 * mult; co2Delta -= 0.25 * mult; }
     if (c === 'solar') {
       const adj = n.filter(x => x === 'solar').length;
-      const syn = 1 + 0.12 * adj;
-      energyRate += 2.6 * mult * batMult * currentWeather.solarMult * (1 + cleanBonus) * syn * smogPenalty * dustPenalty;
+      energyRate += 2.6 * mult * batMult * currentWeather.solarMult * (1 + cleanBonus) * (1 + 0.12 * adj) * smogPenalty * dustPenalty;
     }
     if (c === 'wind') {
       const adjW = n.filter(x => x === 'wind').length;
-      const wake = Math.max(0.55, 1 - 0.15 * adjW);
-      energyRate += 3.2 * mult * batMult * currentWeather.windMult * (1 + cleanBonus) * wake;
+      energyRate += 3.2 * mult * batMult * currentWeather.windMult * (1 + cleanBonus) * Math.max(0.55, 1 - 0.15 * adjW);
     }
-    if (c === 'hydro' && !warm) {
-      energyRate += 5.8 * mult * batMult * currentWeather.hydroMult * (1 + cleanBonus);
-    }
+    if (c === 'hydro' && !warm) energyRate += 5.8 * mult * batMult * currentWeather.hydroMult * (1 + cleanBonus);
     if (c === 'nuclear' && !warm) {
       nuclearCount++;
-      const heat = coolWater ? 1.0 : currentWeather.nuclearMult;
-      energyRate += 14.5 * mult * batMult * heat;
+      energyRate += 14.5 * mult * batMult * (coolWater ? 1.0 : currentWeather.nuclearMult);
       co2Delta += 0.35 * mult;
     }
-    if (c === 'coal') {
-      coalCount++;
-      energyRate += 6.2 * mult;
-      co2Delta += 2.6 * (levels[i] === 2 ? 1.5 : 1.0) * stage.coalCo2Mult;
-    }
+    if (c === 'coal') { coalCount++; energyRate += 6.2 * mult; co2Delta += 2.6 * (levels[i] === 2 ? 1.5 : 1.0) * stage.coalCo2Mult; }
     if (c === 'tree') {
       const syn = n.includes('coal') ? 0.5 : 1.0;
-      const weatherT = coolWater ? 1.0 : currentWeather.treeMult;
-      const growth = warm ? 0.25 : 1.0;
-      co2Delta -= 1.8 * mult * syn * weatherT * growth;
+      co2Delta -= 1.8 * mult * syn * (coolWater ? 1.0 : currentWeather.treeMult) * (warm ? 0.25 : 1.0);
     }
   }
   return { energyRate, co2Delta, batteryCount, storageCap, coalCount, nuclearCount };
 }
 
 function pickNextWeather() {
-  const crisisChance = Math.min(0.7, co2 / 125);
-  return Math.random() < crisisChance
-    ? weathers[4]
-    : weathers[Math.floor(Math.random() * 4)];
+  return Math.random() < Math.min(0.7, co2 / 125) ? weathers[4] : weathers[Math.floor(Math.random() * 4)];
 }
 
 function rollEventType() {
@@ -589,8 +529,7 @@ function updateHUD(energyRate) {
   document.body.classList.toggle('blackout', energyRate + reserve < totalDemand && graceOver());
 
   const hasBat = stage.tools.includes('battery');
-  const stoEl = document.getElementById('storageStat');
-  stoEl.style.display = hasBat ? '' : 'none';
+  document.getElementById('storageStat').style.display = hasBat ? '' : 'none';
   document.getElementById('storage').textContent = Math.floor(storage);
   document.getElementById('storageCap').textContent = Math.floor(st.storageCap);
 
@@ -598,12 +537,10 @@ function updateHUD(energyRate) {
   evEl.textContent = pendingEvent ? `⚠️ ${eventLabels[pendingEvent]} ${eventCooldown}s` : '🎲 Sakin';
   evEl.classList.toggle('bad', !!pendingEvent);
 
-  const co2Delta = st.co2Delta;
-  document.getElementById('co2Text').textContent =
-    `${Math.round(co2)}% (${co2Delta > 0 ? '+' : ''}${co2Delta.toFixed(1)}/s)`;
+  const d = st.co2Delta;
+  document.getElementById('co2Text').textContent = `${Math.round(co2)}% ${d > 0.05 ? '🔺' : d < -0.05 ? '🔻' : '➖'}`;
   document.getElementById('co2Bar').style.width = Math.min(100, Math.max(0, co2)) + '%';
-  document.getElementById('co2Bar').style.background =
-    co2 < 50 ? '#22c55e' : co2 < 70 ? '#f59e0b' : '#ef4444';
+  document.getElementById('co2Bar').style.background = co2 < 50 ? '#22c55e' : co2 < 70 ? '#f59e0b' : '#ef4444';
   document.getElementById('time').textContent = timeLeft;
   document.getElementById('score').textContent = Math.floor(score);
   document.getElementById('yearBadge').textContent = currentYear;
@@ -638,32 +575,28 @@ function openDecision(idx, year, newDemand) {
   document.getElementById('decisionOverlay').classList.add('show');
 }
 
-// ================== AŞAMA GEÇİŞİ ==================
 function openStageTransition() {
-  decisionOpen = true; // oyunu dondur
+  decisionOpen = true;
   const next = stages[stageIndex + 1];
   const lastDemand = next.demands[next.demands.length - 1];
   const newTools = next.tools.filter(t => !stage.tools.includes(t));
 
   document.getElementById('stageTitle').textContent = `🎉 ${stageIndex + 1}. Aşama Tamamlandı!`;
-  document.getElementById('stageDesc').textContent =
-    `${stage.endYear} yılına ulaştın! ${next.startYear} yılında ${next.cols}×${next.cols} ağda yeni bir sınav başlıyor.`;
-  document.getElementById('stageReward').textContent =
-    `🎁 Ödül: Bütçe +${next.entryMoney} · CO₂ -${next.entryCo2Relief}%`;
+  document.getElementById('stageDesc').textContent = `${stage.endYear} yılına ulaştın! ${next.startYear} yılında ${next.cols}×${next.cols} ağda yeni bir sınav başlıyor.`;
+  document.getElementById('stageReward').textContent = `🎁 Ödül: Bütçe +${next.entryMoney} · CO₂ -${next.entryCo2Relief}%`;
 
-  const lines = [];
-  lines.push(`🔲 Ağ ${cols}×${cols} → ${next.cols}×${next.cols}: şehrin korunur, ${next.cols * next.cols - size} yeni hücre açıldı`);
-  if (newTools.length) lines.push(`🔓 Yeni yapılar: ${newTools.map(t => toolNames[t]).join(', ')}`);
-  lines.push(`📈 Talep ${next.startDemand}/s ile başlıyor ve ${lastDemand}/s'ye çıkıyor`);
-  lines.push(`🎲 Olaylar her ${next.eventInterval} sn · arıza ${next.breakSecs} sn sürer · klima yükü +${next.extraDemand}`);
-  lines.push(`🌪️ CO₂ %${next.stormCo2} üstünde iklim fırtınaları başlıyor`);
-  lines.push(`⚡ Blackout limiti ${stage.blackoutLimit} sn → ${next.blackoutLimit} sn`);
-  (next.extraNotes || []).forEach(t => lines.push(t));
+  const lines = [
+    `🔲 Ağ ${cols}×${cols} → ${next.cols}×${next.cols}: şehrin korunur, ${next.cols * next.cols - size} yeni hücre açıldı`,
+    ...(newTools.length ? [`🔓 Yeni yapılar: ${newTools.map(t => toolNames[t]).join(', ')}`] : []),
+    `📈 Talep ${next.startDemand}/s ile başlıyor ve ${lastDemand}/s'ye çıkıyor`,
+    `🎲 Olaylar her ${next.eventInterval} sn · arıza ${next.breakSecs} sn sürer · klima yükü +${next.extraDemand}`,
+    `🌪️ CO₂ %${next.stormCo2} üstünde iklim fırtınaları başlıyor`,
+    `⚡ Blackout limiti ${stage.blackoutLimit} sn → ${next.blackoutLimit} sn`,
+    ...(next.extraNotes || [])
+  ];
 
-  document.getElementById('stageList').innerHTML =
-    '<div><b>🚨 Yeni zorluklar:</b></div>' + lines.map(t => `<div>${t}</div>`).join('');
-  document.getElementById('stageBtn').textContent =
-    `${stageIndex + 2}. Aşamaya Geç 🚀`;
+  document.getElementById('stageList').innerHTML = '<div><b>🚨 Yeni zorluklar:</b></div>' + lines.map(t => `<div>${t}</div>`).join('');
+  document.getElementById('stageBtn').textContent = `${stageIndex + 2}. Aşamaya Geç 🚀`;
   document.getElementById('stageOverlay').classList.add('show');
   playTone(784, 0.3, 'triangle');
   setTimeout(() => playTone(988, 0.3, 'triangle'), 180);
@@ -671,12 +604,7 @@ function openStageTransition() {
 }
 
 function beginNextStage() {
-  const oldCols = cols;
-  const oldCells = cells;
-  const oldLevels = levels;
-  const oldWarm = warmTimers;
-  const prevTools = stage.tools;
-
+  const oldCols = cols, oldCells = cells, oldLevels = levels, oldWarm = warmTimers, prevTools = stage.tools;
   stageIndex++;
   stage = stages[stageIndex];
   cols = stage.cols;
@@ -689,7 +617,6 @@ function beginNextStage() {
   warmTimers = Array(size).fill(0);
   pendingEvent = null;
 
-  // Eski şehri yeni ağa taşı
   for (let r = 0; r < oldCols; r++) {
     for (let c = 0; c < oldCols; c++) {
       cells[r * cols + c] = oldCells[r * oldCols + c];
@@ -731,28 +658,73 @@ function beginNextStage() {
   showAlert(`🏙️ ${stageIndex + 1}. Aşama: ${cols}×${cols} ağ · hedef ${stage.endYear}${toolMsg}`, true);
 }
 
+const ECO_TIPS = [
+  'Ağaçlar havadaki CO₂\'yi emer, gölge sağlar ve birçok canlıya yuva olur.',
+  'Kullanmadığın cihazları kapatmak ve lambaları söndürmek enerji tasarrufu sağlar.',
+  'Kısa mesafeleri yürüyerek veya bisikletle gitmek havayı temiz tutar.',
+  'Geri dönüşüm, yeni hammadde ihtiyacını ve çöp miktarını azaltır.',
+  'Güneş ve rüzgar enerjisi yakıt yakmadan elektrik üretir.',
+  'İhtiyacın kadar tüketmek, doğaya yapabileceğin en kolay iyiliklerden biridir.'
+];
+
 function endGame(title, rank, msg) {
   gameOver = true;
   document.getElementById('pauseBtn').textContent = '⏸️';
   const finalScore = Math.floor(score);
-  const won = timeLeft <= 0 && co2 < 100 && blackoutSecs < blackoutLimit;
-  if (won && finalScore > bestScore) {
+  if (finalScore > bestScore) {
+    bestScore = finalScore;
     try { localStorage.setItem('ecobalance_highscore', finalScore); } catch (e) {}
   }
-  const record = won ? Math.max(finalScore, bestScore) : bestScore;
-  let fact = '💡 Biliyor muydun? Karma temiz şebeke ve depolama sistemleri kriz anlarında kesintiyi azaltır.';
-  if (builtCoal > builtClean) {
-    fact = '💡 Biliyor muydun? Kömür santralleri yalnızca CO₂ üretmekle kalmaz; asit yağmurlarına ve toprak zehirlenmesine yol açar.';
-  } else if (builtTree >= 6) {
-    fact = '💡 Biliyor muydun? Tek bir olgun ağaç yılda ortalama 22 kg CO₂ emerek doğal tampon görevi görür.';
-  }
   document.getElementById('endTitle').textContent = title;
-  document.getElementById('endRank').textContent =
-    `${rank}\nAşama: ${stageIndex + 1}/${stages.length} · Skor: ${finalScore} · Rekor: ${record}`;
+  document.getElementById('endRank').textContent = `${rank}\nAşama: ${stageIndex + 1}/${stages.length} · Skor: ${finalScore} · Rekor: ${bestScore}`;
   document.getElementById('endMsg').textContent = msg;
-  document.getElementById('endFact').textContent = fact;
+  document.getElementById('endFact').textContent = '💡 Gerçek hayatta sen de yapabilirsin: ' + ECO_TIPS[Math.floor(Math.random() * ECO_TIPS.length)];
   document.getElementById('endOverlay').classList.add('show');
 }
+
+function retune(s, o) {
+  Object.assign(s, o);
+  s.timeline = buildTimeline(s.duration, s.startYear, s.demands, s.decisions);
+}
+retune(stages[0], { duration: 100, startDemand: 10, demands: [18, 28, 38], blackoutLimit: 32, eventInterval: 24, extraDemand: 9, entryMoney: 0 });
+retune(stages[1], { duration: 120, startDemand: 48, demands: [60, 75, 92], blackoutLimit: 26, eventInterval: 19, extraDemand: 14, entryMoney: 75 });
+retune(stages[2], { duration: 135, startDemand: 105, demands: [122, 140, 160], blackoutLimit: 22, eventInterval: 15, extraDemand: 20, entryMoney: 95 });
+retune(stages[3], { duration: 150, startDemand: 175, demands: [198, 222, 250], blackoutLimit: 18, eventInterval: 12, extraDemand: 28, entryMoney: 115 });
+demand = stages[0].startDemand;
+blackoutLimit = stages[0].blackoutLimit;
+eventCooldown = stages[0].eventInterval;
+timeLeft = stages[0].duration;
+
+const introPages = [
+  { icon: '🌍', title: 'Neden Bu Oyun?', body: `<p>Hava, su, toprak ve ağaçlar hepimizin ortak evi.</p><p>Elektrik üretirken, ulaşırken ve alışveriş yaparken havaya <b>karbondioksit (CO₂)</b> karışır. Bu gaz Dünya'nın etrafında ısıyı hapseder; sonuç: sıcak dalgaları, kuraklık, seller ve fırtınalar.</p><p>İyi haber: doğru kararlar bu gidişatı değiştirebilir. Bu oyunda o kararları sen veriyorsun 💚</p>` },
+  { icon: '🏙️', title: 'Görevin', body: `<p>Büyüyen bir şehrin enerji sorumlususun. Şehir büyüdükçe daha çok elektrik ister.</p><p>⚡ Işıklar sönmemeli. 🌡️ Hava da kirlenmemeli. İkisi arasında <b>denge</b> kurmalısın.</p><p>Karanlıkta kalmak da, doğayı yormak da seni kaybettirir.</p>` },
+  { icon: '🌳', title: 'Doğa Senin Müttefikin', body: `<p>🌳 <b>Ağaçlar</b> havadaki CO₂'yi emer, gölge verir, toprağı tutar ve canlılara yuva olur. Büyümeleri zaman alır, o yüzden erken dik!</p><p>☀️ 🌀 💧 <b>Temiz enerji</b> yakıt yakmadan elektrik üretir ama havaya bağlıdır: çeşitlendir.</p><p>🔋 <b>Batarya</b> fazla enerjiyi saklar. 🏭 <b>Kömür</b> hızlıdır ama havayı ve toprağı kirletir.</p>` },
+  { icon: '🎮', title: 'Nasıl Oynanır?', body: `<p>1️⃣ Alttan bir yapı seç.</p><p>2️⃣ Boş bir kareye dokun. Aynı yapıya tekrar dokunursan <b>güçlenir</b> ⭐</p><p>3️⃣ ⚡ Enerjiyi talebin üstünde, 🌡️ CO₂ çubuğunu yeşilde tut.</p><p>💡 İpucu: birkaç güneş ve rüzgar, bir de mutlaka ağaçlar. Olaylar önceden haber verilir. Zorlanırsan sorun değil, her denemede daha iyi olursun!</p>` }
+];
+let introIdx = 0;
+
+function renderIntro() {
+  const p = introPages[introIdx];
+  document.getElementById('introPage').innerHTML = `<div class="intro-icon">${p.icon}</div><h2>${p.title}</h2><div class="intro-text">${p.body}</div>`;
+  document.getElementById('introDots').innerHTML = introPages.map((_, i) => `<span class="${i === introIdx ? 'on' : ''}"></span>`).join('');
+  document.getElementById('introPrev').style.visibility = introIdx === 0 ? 'hidden' : 'visible';
+  document.getElementById('introNext').textContent = introIdx === introPages.length - 1 ? (gameStarted ? 'Devam Et ▶' : 'Oyuna Başla 🚀') : 'İleri ▶';
+}
+function introMove(d) {
+  const n = introIdx + d;
+  if (n < 0) return;
+  if (n >= introPages.length) { startGame(); return; }
+  introIdx = n;
+  renderIntro();
+}
+function openHelp() {
+  if (gameOver || decisionOpen) return;
+  if (gameStarted) { paused = true; document.getElementById('pauseBtn').textContent = '▶️'; }
+  introIdx = 0;
+  renderIntro();
+  document.getElementById('startOverlay').classList.add('show');
+}
+renderIntro();
 
 setInterval(() => {
   if (!gameStarted || paused || decisionOpen || gameOver) return;
@@ -772,52 +744,33 @@ setInterval(() => {
   if (!gameStarted || paused || decisionOpen || gameOver) return;
 
   for (let i = 0; i < size; i++) {
-    if (toxicTimers[i] > 0) {
-      toxicTimers[i]--;
-      renderCell(i);
-    }
-    if (warmTimers[i] > 0) {
-      warmTimers[i]--;
-      renderCell(i);
-    }
-    if (brokenTimers[i] > 0) {
-      brokenTimers[i]--;
-      renderCell(i);
-      if (brokenTimers[i] === 0) refreshSynergies();
-    }
+    if (toxicTimers[i] > 0) { toxicTimers[i]--; renderCell(i); }
+    if (warmTimers[i] > 0) { warmTimers[i]--; renderCell(i); }
+    if (brokenTimers[i] > 0) { brokenTimers[i]--; renderCell(i); if (brokenTimers[i] === 0) refreshSynergies(); }
   }
-  if (extraDemandTimer > 0) {
-    extraDemandTimer--;
-    if (extraDemandTimer === 0) extraDemand = 0;
-  }
+  if (extraDemandTimer > 0) { extraDemandTimer--; if (extraDemandTimer === 0) extraDemand = 0; }
   if (dustTimer > 0) dustTimer--;
 
   const { energyRate, co2Delta, batteryCount, storageCap, coalCount, nuclearCount } = calcStats();
   const totalDemand = demand + extraDemand;
   storage = Math.min(storage, storageCap);
 
-  // Gelir - giderler (kömür karbon vergisi, nükleer işletme gideri)
   const coalTax = co2 >= 40 ? coalCount * 0.5 : 0;
-  money += energyRate * 0.38 - coalTax - nuclearCount * 0.8;
-  money = Math.max(0, money);
+  money = Math.max(0, money + energyRate * 0.32 - coalTax - nuclearCount * 0.8);
 
-  // Batarya deposu: fazlayı doldur, açıkta kalınca ver
   let supply = energyRate;
   if (supply < totalDemand) {
     const drawn = Math.min(storage, totalDemand - supply, 12 * batteryCount);
     supply += drawn;
     storage -= drawn;
   } else {
-    const surplus = supply - totalDemand;
-    storage = Math.min(storageCap, storage + Math.min(surplus, 8 * batteryCount));
+    storage = Math.min(storageCap, storage + Math.min(supply - totalDemand, 8 * batteryCount));
   }
 
   if (supply < totalDemand - 0.001) {
     if (graceOver()) blackoutSecs++;
     score = Math.max(0, score - 2.5);
-    if (graceOver() && timeLeft % 5 === 0) {
-      showAlert(`⚡ Blackout! Enerji yetersiz (${blackoutSecs}/${blackoutLimit})`);
-    }
+    if (graceOver() && timeLeft % 5 === 0) showAlert(`⚡ Blackout! Enerji yetersiz (${blackoutSecs}/${blackoutLimit})`);
   } else {
     score += (supply - totalDemand) * 0.65 + (100 - co2) * 0.14;
   }
@@ -827,10 +780,7 @@ setInterval(() => {
 
   if (stage.duration - timeLeft >= 20) {
     eventCooldown--;
-    if (eventCooldown === 5 && !pendingEvent) {
-      pendingEvent = rollEventType();
-      announceEvent(pendingEvent);
-    }
+    if (eventCooldown === 5 && !pendingEvent) { pendingEvent = rollEventType(); announceEvent(pendingEvent); }
     if (eventCooldown <= 0) {
       eventCooldown = stage.eventInterval;
       runEvent(pendingEvent || rollEventType());
@@ -839,12 +789,8 @@ setInterval(() => {
     }
   }
 
-  if (co2 >= 70 && !smogAlertShown) {
-    smogAlertShown = true;
-    showAlert('🌫️ Duman güneş panellerini %22 zayıflatıyor!');
-  } else if (co2 < 65) {
-    smogAlertShown = false;
-  }
+  if (co2 >= 70 && !smogAlertShown) { smogAlertShown = true; showAlert('🌫️ Duman güneş panellerini %22 zayıflatıyor!'); }
+  else if (co2 < 65) smogAlertShown = false;
 
   if (co2 >= stage.stormCo2) {
     stormCooldown--;
@@ -853,35 +799,24 @@ setInterval(() => {
       const filled = cells.map((v, i) => v ? i : -1).filter(i => i >= 0);
       if (filled.length > 0) {
         const victim = filled[Math.floor(Math.random() * filled.length)];
-        if (cells[victim] === 'nuclear') {
-          triggerNuclearMeltdown(victim);
-        } else {
-          cells[victim] = null;
-          levels[victim] = 1;
-          brokenTimers[victim] = 0;
-          warmTimers[victim] = 0;
+        if (cells[victim] === 'nuclear') triggerNuclearMeltdown(victim);
+        else {
+          cells[victim] = null; levels[victim] = 1; brokenTimers[victim] = 0; warmTimers[victim] = 0;
           renderCell(victim);
           playTone(150, 0.3, 'sawtooth');
           showAlert('🌪️ İklim Fırtınası bir tesisi yok etti!');
-          document.body.classList.remove('shake');
-          void document.body.offsetWidth;
-          document.body.classList.add('shake');
+          document.body.classList.remove('shake'); void document.body.offsetWidth; document.body.classList.add('shake');
           refreshSynergies();
         }
       }
     }
   }
 
-  // Talep uyarısı (8 sn önceden) ve yıl/karar olayları
   const warn = stage.timeline.find(e => e.at + 8 === timeLeft);
   if (warn) showAlert(`📈 Dikkat! Talep 8 sn sonra ${warn.demand}/s olacak!`);
 
   const ev = stage.timeline.find(e => e.at === timeLeft);
-  if (ev) {
-    currentYear = ev.year;
-    demand = ev.demand;
-    if (ev.decision !== null) openDecision(ev.decision, ev.year, ev.demand);
-  }
+  if (ev) { currentYear = ev.year; demand = ev.demand; if (ev.decision !== null) openDecision(ev.decision, ev.year, ev.demand); }
 
   updateHUD(energyRate);
 
@@ -893,14 +828,10 @@ setInterval(() => {
     endGame('💥 İklim Krizi!', 'Rütbe: Kriz Bölgesi', 'CO₂ %100 seviyesine ulaştı ve şehir yaşanmaz hale geldi.');
   } else if (timeLeft <= 0) {
     currentYear = stage.endYear;
-    if (stageIndex < stages.length - 1) {
-      updateHUD(energyRate);
-      openStageTransition();
-    } else {
+    if (stageIndex < stages.length - 1) { updateHUD(energyRate); openStageTransition(); }
+    else {
       playTone(784, 0.3, 'triangle');
-      const rank = (co2 < 32 && blackoutSecs < 12) ? '🏆 İklim Kahramanı!'
-                 : co2 < 60 ? '🌿 Sürdürülebilir Şehir'
-                 : '⚠️ Sınırda Kurtuluş';
+      const rank = (co2 < 32 && blackoutSecs < 12) ? '🏆 İklim Kahramanı!' : co2 < 60 ? '🌿 Sürdürülebilir Şehir' : '⚠️ Sınırda Kurtuluş';
       endGame(`🎉 ${stage.endYear}'e Ulaştın!`, rank, `Final CO₂: %${Math.round(co2)} | Blackout: ${blackoutSecs}s | Kalan Bütçe: ${Math.floor(money)}`);
     }
   }
